@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 
 # Common install locations for git on Windows + POSIX
@@ -88,3 +89,14 @@ def run_git(*args, **kwargs):
             "  Install Git from https://git-scm.com/download and ensure it's on PATH,\n"
             "  or restart your terminal so the updated PATH is picked up."
         )
+
+
+def repo_root() -> Path | None:
+    """Top folder of the git repo you're in, or None outside one."""
+    try:
+        result = run_git("rev-parse", "--show-toplevel")
+    except RuntimeError:
+        return None     # git isn't installed
+    if result.returncode != 0:
+        return None
+    return Path(result.stdout.rstrip("\r\n"))

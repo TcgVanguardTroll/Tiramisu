@@ -10,6 +10,8 @@ Usage:
     t implement --auto "fix the failing test in test_auth.py"
     t implement --yes "..."         # skip ALL confirmations (use with care)
     t implement --max 100 "..."     # raise iteration cap
+    t implement --plan latest       # build the plan you last saved with `t task`
+    t implement --plan add_dark_mode
 
 What you get:
     1. Steering composition (Eclair persona + engineering principles + code style + your preferences)
@@ -41,6 +43,7 @@ from llm import (
     require_complete, run_cli,
 )
 from steering import load_steering
+from plans import PlanNotFound, find_plan, plan_for, task_of
 import memory
 
 
@@ -435,6 +438,22 @@ Rules:
 """
 
 
+PLAN_SECTION = """\
+The user agreed this plan before you started. Follow it:
+  - Meet every acceptance criterion.
+  - Do nothing it calls out of scope, even if it looks useful. Mention the idea
+    in your done() summary instead.
+  - If the code shows part of the plan is wrong, stop and say so. Don't guess.
+  - In your done() summary, go through the acceptance criteria one by one and
+    say how each is met, or that it isn't.
+
+<plan>
+{plan}
+</plan>
+
+"""
+
+
 # ----- context management -----
 
 # A long run accumulates tool results (file reads up to 30K chars each).
@@ -571,7 +590,10 @@ def parse_args():
     p = argparse.ArgumentParser(
         description="Eclair the implementation agent. Writes code with full codebase access."
     )
-    p.add_argument("description", nargs="+", help="What to implement.")
+    p.add_argument("description", nargs="*",
+                   help="What to implement. Optional with --plan.")
+    p.add_argument("--plan", metavar="NAME",
+                   help="Follow a plan saved by `t task`: its name, a path, or 'latest'.")
     p.add_argument("--auto", action="store_true",
                    help="Skip confirmation on file writes (still confirms shell).")
     p.add_argument("--yes", action="store_true",
@@ -587,6 +609,14 @@ def parse_args():
 def main():
     args = parse_args()
     description = " ".join(args.description).strip()
+
+    try:
+        plan = find_plan(args.plan) if args.plan else plan_for(description)
+    except PlanNotFound as e:
+        print(f"[implement] {e}")
+        sys.exit(1)
+    if plan and not description:
+        description = task_of(plan)
 
     if not description:
         print("[implement] No task description given.")
@@ -611,6 +641,7 @@ def main():
 
     initial_prompt = (
         f"Task: {description}\n\n"
+        f"{PLAN_SECTION.format(plan=plan.read_text(encoding='utf-8')) if plan else ''}"
         f"{overview}\n\n"
         "Begin by exploring the codebase as needed, then plan, then edit. "
         "Call done() with a summary when finished."
@@ -620,6 +651,8 @@ def main():
     print(f"  Eclair the implementer")
     print(f"  Task:  {description}")
     print(f"  Cwd:   {cwd}")
+    if plan:
+        print(f"  Plan:  {plan}")
     if args.auto:
         print(f"  Mode:  --auto (no confirm on writes)")
     if args.yes:
