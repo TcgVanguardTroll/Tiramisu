@@ -411,7 +411,7 @@ def look_up_docs(library: str, question: str, state: AgentState) -> str:
     if problem := docs_lookup.problem_with(library, question):
         return f"Error: not sent: {problem}"
     print(f"\n  [docs] ask Context7 about {library!r}: {question!r}")
-    if not state.auto_shell and not state.confirm("send?"):
+    if not state.auto_shell and not state.confirm("send?", default_yes=False):
         return "User declined the lookup. Carry on without it."
     try:
         return docs_lookup.look_up(library, question)

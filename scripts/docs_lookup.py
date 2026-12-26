@@ -29,11 +29,15 @@ def enabled() -> bool:
 
 
 def problem_with(library: str, question: str) -> str | None:
-    """Why this must not be sent, or None. Keeps code and files from leaving."""
+    """Why this must not be sent, or None.
+
+    Stops files and blocks of code. A short secret would still fit, so the
+    question to the user is the real protection.
+    """
     for text in (library, question):
         if not text.strip():
             return "library and question are both required."
-        if len(text) > MAX_QUERY_CHARS or "\n" in text:
+        if len(text) > MAX_QUERY_CHARS or len(text.splitlines()) > 1:
             return (f"send one short line (up to {MAX_QUERY_CHARS} characters). "
                     "Ask in your own words and never paste code.")
     return None

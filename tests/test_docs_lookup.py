@@ -5,7 +5,7 @@ This is the one agent tool that sends text to a service other than
 Anthropic, so the safety rules come first:
   - it doesn't exist without a key
   - nothing is sent without a yes, and you see exactly what would be
-  - code can't be pasted into it, and the key never follows a redirect
+  - files and blocks of code are refused, and the key never follows a redirect
 """
 import json
 import threading
@@ -79,7 +79,7 @@ def test_the_tool_exists_only_with_a_key(project, fake_api, tmp_path, where):
     assert ("look_up_docs" in offered) == (where is not None)
 
 
-@pytest.mark.parametrize("answer, sent", [("n", False), (EOFError(), False), ("", True), ("y", True)])
+@pytest.mark.parametrize("answer, sent", [("n", False), (EOFError(), False), ("", False), ("y", True)])
 def test_it_asks_before_sending(context7, monkeypatch, capsys, answer, sent):
     def fake_input(prompt):
         if isinstance(answer, Exception):
@@ -95,11 +95,12 @@ def test_it_asks_before_sending(context7, monkeypatch, capsys, answer, sent):
 
 @pytest.mark.parametrize("library, question", [
     ("anthropic", "why does this fail?\nkey = 'hunter2'"),
+    ("anthropic", "why does this fail?\rkey = 'hunter2'"),
     ("anthropic", "x" * 201),
     ("x" * 201, "how to stream"),
     ("", "how to stream"),
 ])
-def test_code_cannot_be_sent(context7, library, question):
+def test_files_and_blocks_of_code_are_refused(context7, library, question):
     assert ask(AgentState(auto_shell=True), library, question).startswith("Error: not sent")
     assert context7.requests == []
 
