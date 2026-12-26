@@ -49,7 +49,6 @@ def categorize(text):
             prompt=CATEGORY_PROMPT.format(text=text),
             model=FAST_MODEL,
             max_tokens=10,
-            temperature=0.0,
         ).strip().lower().split()[0].strip(":.,")
     except Exception as e:
         print(f"[learn] warning: categorization failed ({type(e).__name__}: {e}); "
