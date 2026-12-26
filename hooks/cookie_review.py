@@ -175,7 +175,8 @@ def main():
         prompt=prompt,
         system=system,
         model=FAST_MODEL,
-        max_tokens=1024,
+        max_tokens=4096,    # room to finish; you only pay for what she writes
+        whole=True,         # half a review must never approve a commit
     )
 
     print("-" * 60)

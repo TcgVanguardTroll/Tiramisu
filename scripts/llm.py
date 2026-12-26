@@ -117,15 +117,23 @@ class IncompleteResponse(RuntimeError):
     """The stream ended before the model finished its reply."""
 
 
-def require_complete(message):
+def require_complete(message, whole=False):
     """Raise if a streamed reply was cut off. Returns the message.
 
     A connection that closes early can look like a normal end of stream.
     Every finished reply has a stop_reason, so its absence means we only
-    have part of the text -- and a half-read review must never pass as LGTM.
+    have part of the text.
+
+    whole=True also rejects a reply that ran into max_tokens. Most output is
+    still useful when it is a bit short; a verdict is not, because the part
+    that is missing may be the [BLOCKER].
     """
     if message.stop_reason is None:
         raise IncompleteResponse("The reply was cut off before it finished. Try again.")
+    if message.stop_reason == "refusal":
+        raise IncompleteResponse("Claude declined to answer this request.")
+    if whole and message.stop_reason == "max_tokens":
+        raise IncompleteResponse("The reply was too long and got cut off.")
     return message
 
 
@@ -284,7 +292,7 @@ def _print_rendered_view(text: str) -> None:
         pass
 
 
-def _silent_then_render(client, kwargs, model) -> str:
+def _silent_then_render(client, kwargs, model, whole=False) -> str:
     """
     rendered-only mode: silent buffer with a spinner while the response streams,
     then print a single Markdown render. The spinner is critical -- without it
@@ -296,7 +304,7 @@ def _silent_then_render(client, kwargs, model) -> str:
         import spinners as _spinners
     except Exception:
         # Fallback: lose the rendering, but never crash
-        return _plain_stream(client, kwargs, model)
+        return _plain_stream(client, kwargs, model, whole)
 
     console = Console()
     buffer = []
@@ -312,11 +320,11 @@ def _silent_then_render(client, kwargs, model) -> str:
         console.print(Markdown(text))
 
     _log_api_usage(final.usage, model)
-    require_complete(final)
+    require_complete(final, whole)
     return text
 
 
-def _plain_stream(client, kwargs, model) -> str:
+def _plain_stream(client, kwargs, model, whole=False) -> str:
     """Plain streaming, no rendering. Used by stream and both modes (phase 1)."""
     full = []
     with client.messages.stream(**kwargs) as stream:
@@ -326,12 +334,12 @@ def _plain_stream(client, kwargs, model) -> str:
         final = stream.get_final_message()
     print()
     _log_api_usage(final.usage, model)
-    require_complete(final)
+    require_complete(final, whole)
     return "".join(full)
 
 
 def invoke_stream_markdown(prompt, system=None, model=DEFAULT_MODEL, max_tokens=2048,
-                           thinking=False):
+                           thinking=False, whole=False):
     """
     Streaming response with optional Markdown rendering.
 
@@ -347,6 +355,8 @@ def invoke_stream_markdown(prompt, system=None, model=DEFAULT_MODEL, max_tokens=
     Set thinking=True for analysis-heavy calls (review, scoping, reflection):
     the model decides per-request when and how much to think. Thinking tokens
     count toward max_tokens, so pass a generous cap alongside it.
+
+    Set whole=True when a reply cut short by max_tokens is worse than none.
 
     Returns the raw text for callers that need to parse the response.
     """
@@ -367,10 +377,10 @@ def invoke_stream_markdown(prompt, system=None, model=DEFAULT_MODEL, max_tokens=
 
     if mode == "rendered":
         # We track token usage inside _silent_then_render so we don't double-log
-        return _silent_then_render(client, kwargs, model)
+        return _silent_then_render(client, kwargs, model, whole)
 
     # mode is "both" or "stream" -- plain stream first
-    text = _plain_stream(client, kwargs, model)
+    text = _plain_stream(client, kwargs, model, whole)
 
     if mode == "both":
         _print_rendered_view(text)

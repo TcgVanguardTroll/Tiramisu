@@ -47,6 +47,13 @@ class Fail:
 
 
 @dataclass
+class Stopped:
+    """A reply that ends normally but early, e.g. reason "max_tokens"."""
+    text: str
+    reason: str
+
+
+@dataclass
 class CutOff:
     text: str
 
@@ -184,8 +191,9 @@ class _Handler(BaseHTTPRequestHandler):
                     "type": "input_json_delta", "partial_json": json.dumps(item.input)})
                 + _closing("tool_use"))
         else:
-            self.wfile.write(
-                _opening(body, "") + _text_delta(item) + _closing("end_turn"))
+            text, reason = ((item.text, item.reason) if isinstance(item, Stopped)
+                            else (item, "end_turn"))
+            self.wfile.write(_opening(body, "") + _text_delta(text) + _closing(reason))
 
 
 # ----- wire format -----

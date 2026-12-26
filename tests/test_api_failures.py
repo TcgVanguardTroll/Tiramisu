@@ -7,7 +7,7 @@ Two rules are pinned here:
 """
 import pytest
 
-from fake_anthropic import CutOff, Dropped, ErrorMidReply, Fail, ToolUse
+from fake_anthropic import CutOff, Dropped, ErrorMidReply, Fail, Stopped, ToolUse
 
 pytestmark = pytest.mark.integration
 
@@ -31,8 +31,9 @@ def _assert_clean_failure(r, message):
     (ErrorMidReply("app.py is"), OVERLOADED),
     (Dropped("app.py is"), "Lost the connection"),
     (CutOff("app.py is"), "cut off"),
+    (Stopped("", "refusal"), "declined"),
 ], ids=["overloaded", "server-error", "bad-key", "rate-limit", "refused",
-        "error-mid-reply", "dropped", "cut-off"])
+        "error-mid-reply", "dropped", "cut-off", "refusal"])
 def test_each_failure_gets_a_plain_message(project, fake_api, failure, message):
     project.write("app.py", "x = 1\n")
     fake_api.reply(failure)
@@ -50,6 +51,15 @@ def test_missing_api_key(project, fake_api):
     del project.env["ANTHROPIC_API_KEY"]
     _assert_clean_failure(project.run("scan"), "ANTHROPIC_API_KEY not set")
     assert fake_api.requests == []
+
+
+def test_a_long_scan_is_still_shown(project, fake_api):
+    """Unlike a commit review, a scan that hits its length limit is still useful."""
+    project.write("app.py", "x = 1\n")
+    fake_api.reply(Stopped("app.py:1 unused variable", "max_tokens"))
+    r = project.run("scan")
+    assert r.returncode == 0, r.output
+    assert "unused variable" in r.stdout
 
 
 def test_a_brief_blip_is_retried(project, fake_api):
@@ -147,7 +157,8 @@ def staged(project):
 
 @pytest.mark.parametrize("failure", [
     Fail(529), CutOff("The logic looks fine so far, but"), Dropped("The logic"),
-], ids=["overloaded", "cut-off", "dropped"])
+    Stopped("The logic looks fine so far, but", "max_tokens"), Stopped("", "refusal"),
+], ids=["overloaded", "cut-off", "dropped", "too-long", "refusal"])
 def test_an_unfinished_review_never_approves_a_commit(staged, fake_api, failure):
     fake_api.reply(failure)
     r = staged.git("commit", "-m", "change", check=False)
