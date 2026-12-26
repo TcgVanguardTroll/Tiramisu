@@ -137,6 +137,7 @@ echo   t scan [path]       Cookie reads a file or directory in full
 echo   t pr [base]         Cookie reviews your whole branch vs main
 echo   t pr --post         ...and posts inline comments to the GitHub PR
 echo   t implement "..."   Eclair writes code with full codebase access
+echo   t implement --plan NAME   ...following a plan saved by t task
 echo   t chat [question]   Conversational mode -- read-only, remembers context
 echo   t learn "text"      Teach the agents a preference
 echo   t reflect [days]    Weekly self-improvement report
