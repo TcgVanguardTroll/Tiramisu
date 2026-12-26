@@ -55,7 +55,7 @@ cheapest first, the LLM only as a last resort:
 flowchart TD
     IN["user input"] --> EX{"exact command word?<br/>(scan / pr / review / …)"}
     EX -->|yes| GO(["run t &lt;cmd&gt; — no API call"])
-    EX -->|no| LLM["FAST_MODEL router<br/>(one word out, temperature 0)"]
+    EX -->|no| LLM["FAST_MODEL router<br/>(one word out)"]
     LLM -->|known route| ARG{"cmd is scan and a real<br/>path appears in the input?"}
     LLM -->|"unknown / API error"| FB(["fall back to t task"])
     ARG -->|yes| GOP(["run t scan &lt;path&gt;"])

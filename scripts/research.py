@@ -361,7 +361,6 @@ def run_research(quiet: bool = False) -> Path:
                 ),
                 model=FAST_MODEL,
                 max_tokens=600,
-                temperature=0.2,
             ).strip()
             findings_sections.append(section)
             log(f"     done")

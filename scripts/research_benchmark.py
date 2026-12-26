@@ -150,7 +150,6 @@ def _analyze(repo: dict) -> str:
             ),
             model=FAST_MODEL,
             max_tokens=600,
-            temperature=0.2,
         ).strip() + "\n"
     except Exception as e:
         return (f"### {name}\n**Relevance:** n/a\n\n"

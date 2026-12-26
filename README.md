@@ -185,7 +185,7 @@ git clone https://github.com/TcgVanguardTroll/tiramisu.git ~/.local/share/tirami
 ~/.local/share/tiramisu/setup.sh
 ```
 
-The setup script finds Python 3.10+, installs deps (`anthropic`, `rich`, `prompt_toolkit`, `pypdf`), adds the install dir to PATH, and creates `~/.tiramisu/.env` with a key placeholder. Idempotent — safe to re-run after `git pull` to refresh dependencies.
+The setup script finds Python 3.10+, installs deps (`anthropic`, `rich`, `prompt_toolkit`, `pypdf`, `certifi`), adds the install dir to PATH, and creates `~/.tiramisu/.env` with a key placeholder. Idempotent — safe to re-run after `git pull` to refresh dependencies.
 
 After it finishes, you'll be told if you need to open a fresh terminal (PATH refresh) or add your `ANTHROPIC_API_KEY` to `~/.tiramisu/.env`. Then verify:
 
@@ -309,7 +309,7 @@ tiramisu/
 ├── t.bat / t                # CLI dispatcher (Windows / POSIX)
 ├── tiramisu.bat / tiramisu  # REPL dispatcher (Windows / POSIX)
 ├── setup.ps1 / setup.sh     # One-command install (Windows / POSIX)
-├── requirements.txt         # anthropic, rich, prompt_toolkit, pypdf
+├── requirements.txt         # anthropic, rich, prompt_toolkit, pypdf, certifi
 └── .gitattributes           # Pins .bat to CRLF, POSIX shims to LF
 ```
 

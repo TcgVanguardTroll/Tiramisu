@@ -214,7 +214,6 @@ def _summarize_candidate(c: dict) -> str:
             ),
             model=FAST_MODEL,
             max_tokens=400,
-            temperature=0.2,
         ).strip() + "\n"
     except Exception as e:
         return (
@@ -273,7 +272,6 @@ def _summarize_arxiv_candidate(c: dict) -> str:
             ),
             model=FAST_MODEL,
             max_tokens=350,
-            temperature=0.2,
         ).strip() + "\n"
     except Exception as e:
         return (f"### {c['name']}\n"
