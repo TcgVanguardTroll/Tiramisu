@@ -66,6 +66,7 @@ def test_task_saves_the_plan_in_your_repo(project, fake_api):
     assert "add dark mode" in _prompt(fake_api.requests[0])
     plan = project.root / "shared_workspace" / "tasks" / "add_dark_mode.md"
     assert "a toggle in settings" in plan.read_text(encoding="utf-8")
+    assert project.git("status", "--porcelain").stdout == "", "plans must not be staged by accident"
 
 
 def test_implement_runs_tools_and_writes_the_file(project, fake_api):

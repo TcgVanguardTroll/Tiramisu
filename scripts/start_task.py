@@ -58,7 +58,7 @@ def tasks_dir() -> Path:
     try:
         result = run_git("rev-parse", "--show-toplevel")
         if result.returncode == 0:
-            root = Path(result.stdout.strip())
+            root = Path(result.stdout.rstrip("\r\n"))
     except RuntimeError:
         pass    # git isn't installed; the current directory will do
     return root / "shared_workspace" / "tasks"
@@ -67,6 +67,11 @@ def tasks_dir() -> Path:
 def save_plan(task: str, plan: str) -> Path:
     folder = tasks_dir()
     folder.mkdir(parents=True, exist_ok=True)
+    # Plans can hold private notes, so keep them out of `git add .` by default.
+    # Delete this file in a repo where you do want to commit them.
+    ignore = folder.parent / ".gitignore"
+    if not ignore.exists() and not any(folder.iterdir()):
+        ignore.write_text("*\n", encoding="utf-8")
     safe = re.sub(r"[^\w\-]", "_", task[:50]).strip("_")
     out = folder / f"{safe}.md"
     out.write_text(
