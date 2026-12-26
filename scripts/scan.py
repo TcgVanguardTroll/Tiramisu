@@ -18,7 +18,7 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from llm import invoke_stream_markdown, DEFAULT_MODEL
+from llm import invoke_stream_markdown, DEFAULT_MODEL, run_cli
 from steering import load_steering, detect_languages
 
 SOURCE_EXTENSIONS = {
@@ -138,4 +138,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

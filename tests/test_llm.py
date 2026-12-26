@@ -121,7 +121,7 @@ def _captured_stream_kwargs(monkeypatch, **call_kwargs):
     import llm
     captured = {}
 
-    def fake_plain_stream(client, kwargs, model):
+    def fake_plain_stream(client, kwargs, model, whole=False):
         captured.update(kwargs)
         return "ok"
 

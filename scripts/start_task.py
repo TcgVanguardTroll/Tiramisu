@@ -21,11 +21,10 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from llm import invoke_stream_markdown, DEFAULT_MODEL
+from llm import invoke_stream_markdown, DEFAULT_MODEL, run_cli
 from steering import load_steering
 from personas import pair as persona_pair
-
-WORKSPACE = ROOT / "shared_workspace" / "tasks"
+from gitutil import run_git
 
 PROMPT_TEMPLATE = """\
 I'm about to start this task: {task}
@@ -53,10 +52,28 @@ Is this in scope? Answer with IN SCOPE, OUT OF SCOPE, or NEW TASK, then a one-se
 """
 
 
+def tasks_dir() -> Path:
+    """Plans belong to the project you're in, not to Tiramisu's own folder."""
+    root = Path.cwd()
+    try:
+        result = run_git("rev-parse", "--show-toplevel")
+        if result.returncode == 0:
+            root = Path(result.stdout.rstrip("\r\n"))
+    except RuntimeError:
+        pass    # git isn't installed; the current directory will do
+    return root / "shared_workspace" / "tasks"
+
+
 def save_plan(task: str, plan: str) -> Path:
-    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    folder = tasks_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    # Plans can hold private notes, so keep them out of `git add .` by default.
+    # Delete this file in a repo where you do want to commit them.
+    ignore = folder.parent / ".gitignore"
+    if not ignore.exists() and not any(folder.iterdir()):
+        ignore.write_text("*\n", encoding="utf-8")
     safe = re.sub(r"[^\w\-]", "_", task[:50]).strip("_")
-    out = WORKSPACE / f"{safe}.md"
+    out = folder / f"{safe}.md"
     out.write_text(
         f"# Task: {task}\n\n{plan}\n",
         encoding="utf-8"
@@ -152,4 +169,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

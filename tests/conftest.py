@@ -6,7 +6,11 @@ Phase 1 priorities (see CLAUDE.md §8 and Phase plan in commit history):
   - Provide an isolated TIRAMISU_HOME so we never touch the user's real DB
   - Provide an isolated cwd so path-sandbox tests have a known root
 """
+import os
+import sqlite3
+import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -15,6 +19,14 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "hooks"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "integration: runs real scripts against a fake API (about a minute; "
+        "skip with -m 'not integration')")
 
 
 @pytest.fixture
@@ -138,3 +150,96 @@ def mock_invoke(monkeypatch):
             return state["response"]
 
     return Controller()
+
+
+# ----- integration: real scripts, real SDK, fake API -----
+
+@pytest.fixture
+def fake_api():
+    """A local stand-in for the Anthropic API. See tests/fake_anthropic.py."""
+    from fake_anthropic import FakeAnthropic
+    api = FakeAnthropic()
+    yield api
+    api.close()
+
+
+@pytest.fixture
+def cli_env(tmp_path, fake_api):
+    """
+    Environment for running Tiramisu as a separate process.
+
+    Everything that could reach the developer's machine is replaced: the API
+    key and URL, TIRAMISU_HOME, the git config, and any proxy.
+    """
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(("ANTHROPIC_", "TIRAMISU_", "GIT_"))
+           and not k.upper().endswith("_PROXY")}
+    empty_git_config = tmp_path / "gitconfig"
+    empty_git_config.write_text("", encoding="utf-8")
+    env.update(
+        ANTHROPIC_API_KEY="test-key",
+        ANTHROPIC_BASE_URL=fake_api.url,
+        TIRAMISU_HOME=str(tmp_path / "tiramisu_home"),
+        TIRAMISU_RENDER="stream",
+        NO_PROXY="127.0.0.1",
+        GIT_CONFIG_GLOBAL=str(empty_git_config),
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_EDITOR="true",      # accept the drafted commit message as-is
+        GIT_TERMINAL_PROMPT="0",    # never wait for an answer on your terminal
+        GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.com",
+        GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.com",
+    )
+    return env
+
+
+@pytest.fixture
+def project(tmp_path, cli_env):
+    """An empty git repo to work in. The space in its path is deliberate."""
+    root = tmp_path / "my project"
+    root.mkdir()
+    p = Project(root, cli_env)
+    p.git("init", "-q", "-b", "main")
+    return p
+
+
+class Project:
+    def __init__(self, root, env):
+        self.root, self.env = root, env
+
+    def _run(self, cmd, stdin, cwd="."):
+        r = subprocess.run([str(c) for c in cmd], cwd=self.root / cwd, env=self.env, input=stdin,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=60)
+        r.output = r.stdout + r.stderr
+        return r
+
+    def run(self, script, *args, stdin="", cwd="."):
+        """Run scripts/<script>.py the way the `t` dispatcher does."""
+        return self._run([sys.executable, ROOT / "scripts" / f"{script}.py", *args], stdin, cwd)
+
+    def git(self, *args, check=True):
+        r = self._run(["git", *args], "")
+        assert not check or r.returncode == 0, r.output
+        return r
+
+    def commit_at_a_terminal(self, answer):
+        """Run `git commit` with a real (pseudo) terminal and type `answer`."""
+        self.env.pop("GIT_TERMINAL_PROMPT")
+        in_a_terminal = ("import os, pty, sys; "
+                         "sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))")
+        return self._run([sys.executable, "-c", in_a_terminal, "git", "commit"], f"{answer}\n")
+
+    def write(self, name, text):
+        (self.root / name).write_text(text, encoding="utf-8")
+
+    def commit_count(self):
+        r = self.git("rev-list", "--count", "HEAD", check=False)
+        return int(r.stdout) if r.returncode == 0 else 0
+
+    def last_message(self):
+        return self.git("log", "-1", "--format=%B").stdout.strip()
+
+    def rows(self, query):
+        """Read back what the run stored in its (isolated) learnings.db."""
+        with closing(sqlite3.connect(Path(self.env["TIRAMISU_HOME"]) / "learnings.db")) as db:
+            return db.execute(query).fetchall()

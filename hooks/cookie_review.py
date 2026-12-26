@@ -22,7 +22,7 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from llm import invoke_stream_markdown, FAST_MODEL
+from llm import invoke_stream_markdown, FAST_MODEL, describe_failure
 from steering import load_steering, detect_languages
 from gitutil import run_git
 from secrets_scan import scan_diff, format_findings
@@ -175,7 +175,8 @@ def main():
         prompt=prompt,
         system=system,
         model=FAST_MODEL,
-        max_tokens=1024,
+        max_tokens=4096,    # room to finish; you only pay for what she writes
+        whole=True,         # half a review must never approve a commit
     )
 
     print("-" * 60)
@@ -208,7 +209,16 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except RuntimeError as e:
-        # git missing or similar -- surface cleanly instead of a stack trace
-        print(f"\n[cookie] {e}", file=sys.stderr)
+    except Exception as e:
+        reason = describe_failure(e)
+        if reason:
+            # No review means no approval, so the commit stops here.
+            print(f"\n[cookie] {reason}\n"
+                  "         Nothing was reviewed. To commit without a review: "
+                  "git commit --no-verify\n", file=sys.stderr)
+        elif isinstance(e, RuntimeError):
+            # git missing or similar -- surface cleanly instead of a stack trace
+            print(f"\n[cookie] {e}", file=sys.stderr)
+        else:
+            raise
         sys.exit(1)

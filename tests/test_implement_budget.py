@@ -30,7 +30,8 @@ def _tool_use_message(out_tok):
     """A message that keeps the loop going: one benign glob tool call."""
     block = SimpleNamespace(type="tool_use", id="toolu_1",
                             name="glob", input={"pattern": "*.nothing"})
-    return SimpleNamespace(content=[block], usage=_usage(out_tok))
+    return SimpleNamespace(content=[block], usage=_usage(out_tok),
+                           stop_reason="tool_use")
 
 
 class FakeStream:
