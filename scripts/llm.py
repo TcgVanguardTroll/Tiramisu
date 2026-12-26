@@ -83,7 +83,7 @@ def _log_api_usage(usage, model):
 
 
 _ALLOWED_ENV_KEYS = {"ANTHROPIC_API_KEY", "TIRAMISU_HOME", "TIRAMISU_RENDER",
-                     "TIRAMISU_SPINNER", "TIRAMISU_NO_RENDER"}
+                     "TIRAMISU_SPINNER", "TIRAMISU_NO_RENDER", "CONTEXT7_API_KEY"}
 
 
 def _load_env():
