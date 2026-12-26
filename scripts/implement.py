@@ -10,13 +10,16 @@ Usage:
     t implement --auto "fix the failing test in test_auth.py"
     t implement --yes "..."         # skip ALL confirmations (use with care)
     t implement --max 100 "..."     # raise iteration cap
+    t implement --test "make check" "..."   # how to run this project's tests
+    t implement --no-tests "..."    # let her finish without running them
 
 What you get:
     1. Steering composition (Eclair persona + engineering principles + code style + your preferences)
     2. Tools: read_file, write_file, edit_file, list_files, glob, grep, run_shell, done
     3. Confirmation prompts before any file write or shell command (unless --auto/--yes)
     4. A streaming view of Eclair's reasoning as she works
-    5. After she finishes, run `git diff` to see what changed.
+    5. If she changed files, she can't finish until the project's tests pass
+    6. After she finishes, run `git diff` to see what changed.
        Run `git commit` to trigger Cookie's review automatically.
 """
 import argparse
@@ -41,6 +44,9 @@ from llm import (
     require_complete, run_cli,
 )
 from steering import load_steering
+from verify import (
+    FAILED, NONE_FOUND, PASSED, UNAVAILABLE, find_test_command, parse_command, run_tests,
+)
 import memory
 
 
@@ -49,6 +55,7 @@ MAX_GREP_RESULTS  = 100
 MAX_LIST_RESULTS  = 200
 MAX_SHELL_OUTPUT  = 5_000
 SHELL_TIMEOUT_SEC = 180
+MAX_FAILED_CHECKS = 5       # failing test runs before Eclair has to stop
 SKIP_DIRS = {
     ".git", "node_modules", "__pycache__", ".venv", "venv",
     "dist", "build", "target", ".idea", ".next", "coverage",
@@ -154,7 +161,10 @@ TOOLS = [
     },
     {
         "name": "done",
-        "description": "Call this when implementation is complete. Provide a clear summary of what was changed and why.",
+        "description": (
+            "Call this when implementation is complete. Provide a clear summary of what was changed "
+            "and why. If you changed files, this runs the project's tests and is refused until they pass."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -169,11 +179,16 @@ TOOLS = [
 # ----- Tool execution -----
 
 class AgentState:
-    def __init__(self, auto_writes=False, auto_shell=False):
+    def __init__(self, auto_writes=False, auto_shell=False,
+                 test_command=None, check_tests=True):
         self.auto_writes = auto_writes
         self.auto_shell = auto_shell
+        self.test_command = test_command    # None: work it out from the project
+        self.check_tests = check_tests
         self.files_changed = set()
         self.done_summary = None
+        self.tests = None                   # last test status; None: never run
+        self.failed_checks = 0
 
     def confirm(self, message, default_yes=True):
         prompt = "[Y/n]" if default_yes else "[y/N]"
@@ -365,6 +380,8 @@ def execute_tool(name, tool_input, state: AgentState):
             return f"Exit code: {result.returncode}\n{out}"
 
         elif name == "done":
+            if problem := check_work(state):
+                return problem
             state.done_summary = tool_input.get("summary", "")
             return "Acknowledged. Implementation complete."
 
@@ -373,6 +390,62 @@ def execute_tool(name, tool_input, state: AgentState):
 
     except Exception as e:
         return f"Tool error: {type(e).__name__}: {e}"
+
+
+# ----- Test gate -----
+
+TESTS_FAILED = """NOT DONE: the project's tests fail.
+
+Fix your change, then call done again. Do not delete, skip or weaken a test to
+get a pass. If a failure has nothing to do with your change, don't call done:
+stop and tell the user what you found.
+
+{output}"""
+
+
+def check_work(state: AgentState) -> str | None:
+    """Run the project's tests. Returns what to tell Eclair if they fail.
+
+    This runs code Eclair just wrote, so it asks first unless --yes, like any
+    other shell command. `--auto` covers file writes only.
+    """
+    if not state.files_changed or not state.check_tests:
+        return None
+    command = state.test_command or find_test_command(Path.cwd())
+    if command is None:
+        state.tests = NONE_FOUND
+        return None
+
+    print(f"\n  [tests] {subprocess.list2cmdline(command)}")
+    if not state.auto_shell and not state.confirm("run the tests to check her work?",
+                                                  default_yes=False):
+        state.tests = None
+        return None
+
+    outcome = run_tests(command, Path.cwd())
+    state.tests = outcome.status
+    print(f"  [tests] {outcome.status}")
+    if outcome.status != FAILED:
+        return None
+    state.failed_checks += 1
+    return TESTS_FAILED.format(output=outcome.output)
+
+
+def report_tests(state: AgentState) -> str:
+    """One honest line about how well the work was checked."""
+    return {
+        PASSED:      "Tests: passed.",
+        FAILED:      "Tests: STILL FAILING. This work is not finished.",
+        NONE_FOUND:  "Tests: none found, so nothing has checked this work. "
+                     "If there are some, name the command with --test.",
+        UNAVAILABLE: "Tests: could not run, so nothing has checked this work. "
+                     "Is the test tool installed? You can name a command with --test.",
+    }.get(state.tests, "Tests: not run, so nothing has checked this work.")
+
+
+def changed_tests(files) -> list[str]:
+    """Test files among `files`. A pass means less if she edited the tests."""
+    return sorted(f for f in files if re.search(r"(^|[/\\_.])(test|spec)s?([/\\_.]|$)|Tests?\.\w+$", f))
 
 
 # ----- Codebase overview -----
@@ -426,6 +499,7 @@ Loop:
   4. VERIFY when sensible -- if there are tests or a linter, run them via
      run_shell.
   5. When complete, call the `done` tool with a clear summary of what changed.
+     It runs the project's tests and is refused until they pass.
 
 Rules:
   - Touch ONLY code that the request requires. No "while I'm here" cleanup.
@@ -532,7 +606,8 @@ def run_agent(initial_messages, system, state: AgentState, max_iterations=50,
 
         # Execute each tool call
         tool_results = []
-        for tu in tool_uses:
+        # done() last, so the tests see every edit made in the same turn.
+        for tu in sorted(tool_uses, key=lambda t: t.name == "done"):
             print(f"\n  ↳ tool: {tu.name}")
             result = execute_tool(tu.name, tu.input, state)
             tool_results.append({
@@ -551,6 +626,10 @@ def run_agent(initial_messages, system, state: AgentState, max_iterations=50,
 
         # If Eclair called done, exit cleanly
         if state.done_summary is not None:
+            break
+
+        if state.failed_checks >= MAX_FAILED_CHECKS:
+            print(f"\n  [tests] still failing after {MAX_FAILED_CHECKS} tries. Stopping.")
             break
 
         # Budget gate: checked AFTER appending results so the transcript
@@ -581,6 +660,10 @@ def parse_args():
     p.add_argument("--budget", type=float, default=DEFAULT_BUDGET_USD,
                    help=f"Estimated USD cap for this run (default "
                         f"{DEFAULT_BUDGET_USD:.2f}; 0 disables).")
+    p.add_argument("--test", metavar="CMD",
+                   help="Command that runs this project's tests (default: worked out).")
+    p.add_argument("--no-tests", action="store_true",
+                   help="Let her finish without running the tests.")
     return p.parse_args()
 
 
@@ -629,6 +712,8 @@ def main():
     state = AgentState(
         auto_writes=args.auto or args.yes,
         auto_shell=args.yes,
+        test_command=parse_command(args.test) if args.test else None,
+        check_tests=not args.no_tests,
     )
 
     summary = failure = None
@@ -648,7 +733,7 @@ def main():
 
     # Final report
     print(f"\n{'=' * 60}")
-    print("  Eclair stopped early" if failure else "  Eclair finished")
+    print("  Eclair finished" if summary is not None else "  Eclair stopped early")
     print('=' * 60)
     if summary:
         print(f"\n{summary}\n")
@@ -656,6 +741,9 @@ def main():
         print(f"Files changed ({len(state.files_changed)}):")
         for f in sorted(state.files_changed):
             print(f"  - {f}")
+        print(f"\n{report_tests(state)}")
+        if edited := changed_tests(state.files_changed):
+            print(f"She edited tests, so check those changes yourself: {', '.join(edited)}")
         print("\nReview the diff: git diff")
         print("Commit (Cookie will review): git commit")
     else:
@@ -664,6 +752,7 @@ def main():
 
     if failure:
         print(f"[tiramisu] {failure}", file=sys.stderr)
+    if failure or state.tests == FAILED:
         sys.exit(1)
 
 
