@@ -133,7 +133,7 @@ def mock_invoke(monkeypatch):
     # Then patch each consumer's local reference. Importing the module first
     # ensures the bound name exists before we replace it.
     for mod_name in ("dispatch", "learn", "research",
-                     "research_discovery", "research_library"):
+                     "research_discovery", "research_library", "repo_context"):
         try:
             mod = __import__(mod_name)
             if hasattr(mod, "invoke"):

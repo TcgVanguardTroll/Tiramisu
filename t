@@ -74,6 +74,7 @@ case "$cmd" in
   t pr [base]         Cookie reviews your whole branch vs main
   t pr --post         ...and posts inline comments to the GitHub PR
   t implement "..."   Eclair writes code with full codebase access
+  t implement --plan NAME   ...following a plan saved by t task
   t chat [question]   Conversational mode -- read-only, remembers context
   t learn "text"      Teach the agents a preference
   t learn search ...  Full-text search everything the crew has learned
