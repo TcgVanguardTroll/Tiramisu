@@ -111,7 +111,7 @@ def mock_invoke(monkeypatch):
     state = {"response": "implement"}
 
     def fake_invoke(prompt, system=None, model=None,
-                    max_tokens=None, temperature=None):
+                    max_tokens=None):
         return state["response"]
 
     # Patch llm.invoke first

@@ -7,6 +7,11 @@ All notable changes to Tiramisu. Format loosely follows
 ## [Unreleased]
 
 ### Fixed
+- `invoke()` crashed with a `TypeError` on current `anthropic` releases,
+  which removed `temperature`. Dropped the parameter everywhere; calls now
+  use the API default.
+- `certifi` is now an explicit dependency. The SDK no longer installs it,
+  so fresh installs lost Cannoli's bundled TLS roots.
 - Synced stale test-suite counts across all docs — README, DEVELOPING,
   CLAUDE.md, INVARIANTS.md, and CI workflow now cite **254 tests across
   17 modules** (`pytest --collect-only`).

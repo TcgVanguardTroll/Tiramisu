@@ -2,11 +2,11 @@
 Direct unit tests for llm.py -- the single chokepoint every agent's API
 traffic flows through.
 
-History lesson: invoke() accepted a `temperature` parameter for months
-without forwarding it to the API, and nothing caught it because nothing
-tested the request kwargs directly. These tests pin the request shape:
+History lesson: invoke() kept sending `temperature` after anthropic 2.x
+removed it, and nothing caught it because the fake client accepts any
+kwargs. These tests pin the request shape:
 
-  - temperature is forwarded
+  - invoke() only sends parameters the installed SDK accepts
   - the system prompt is wrapped with a cache_control breakpoint
   - text extraction iterates blocks (doesn't assume content[0] is text)
   - the thinking flag adds adaptive thinking to streaming calls
@@ -66,12 +66,15 @@ def fake_client(monkeypatch):
 # invoke(): request shape
 # --------------------------------------------------------------------------
 
-def test_invoke_forwards_temperature(fake_client):
-    """The router and learn classifier pass 0.0 for determinism. This was
-    silently dropped once -- never again."""
+def test_invoke_sends_only_params_the_sdk_accepts(fake_client):
+    """FakeMessages.create takes **kwargs, so it hides parameters the real
+    SDK has removed. Check the request against the installed signature."""
+    import inspect
+    from anthropic.resources.messages import Messages
     from llm import invoke
-    invoke("prompt", temperature=0.0)
-    assert fake_client.messages.last_kwargs["temperature"] == 0.0
+    invoke("prompt", system="you are a test")
+    accepted = set(inspect.signature(Messages.create).parameters)
+    assert set(fake_client.messages.last_kwargs) <= accepted
 
 
 def test_invoke_wraps_system_with_cache_control(fake_client):

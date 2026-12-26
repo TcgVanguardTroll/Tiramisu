@@ -128,7 +128,7 @@ def route_ex(user_input: str) -> tuple[str, str]:
     prompt = ROUTER_PROMPT.format(routes=routes_block, input=user_input)
 
     try:
-        raw = invoke(prompt=prompt, model=FAST_MODEL, max_tokens=10, temperature=0.0)
+        raw = invoke(prompt=prompt, model=FAST_MODEL, max_tokens=10)
     except Exception as e:
         console.print(f"[red][tiramisu][/red] router failed ({type(e).__name__}: {e}); "
                       f"falling back to [cyan]task[/cyan].")

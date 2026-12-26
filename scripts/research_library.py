@@ -359,7 +359,6 @@ def _ingest_text_file(path: Path) -> str:
                    + "\n\n---\n\n" + text,
             model=DEFAULT_MODEL,
             max_tokens=1200,
-            temperature=0.2,
         ).strip()
     except Exception as e:
         return f"### {path.name}\n**Relevance:** n/a\n\nText ingestion failed: {e}\n"
@@ -593,7 +592,6 @@ def scout_library(path: Path, batch_size: int = 50,
                 prompt=SCOUT_PROMPT.format(batch=listing),
                 model=FAST_MODEL,
                 max_tokens=1500,
-                temperature=0.1,
             )
         except Exception as e:
             log(f"     [warn] batch failed: {e}")

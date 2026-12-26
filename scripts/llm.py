@@ -125,14 +125,12 @@ def invoke(
     system=None,
     model=DEFAULT_MODEL,
     max_tokens=1024,
-    temperature=0.3,
 ) -> str:
     """Call Claude and return the text response."""
     client = _client()
     kwargs = dict(
         model=model,
         max_tokens=max_tokens,
-        temperature=temperature,
         messages=[{"role": "user", "content": prompt}],
     )
     if system:
