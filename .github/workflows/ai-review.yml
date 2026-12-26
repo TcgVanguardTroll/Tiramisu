@@ -49,6 +49,9 @@ jobs:
       - name: Checkout
         if: steps.token.outputs.present == 'true'
         uses: actions/checkout@v6
+        with:
+          # Claude can read files here, so do not leave the job token on disk.
+          persist-credentials: false
 
       - name: Review
         if: steps.token.outputs.present == 'true'
