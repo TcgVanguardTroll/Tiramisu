@@ -6,6 +6,10 @@ All notable changes to Tiramisu. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+- AI review when a PR leaves draft: Claude (`.github/workflows/ai-review.yml`)
+  and CodeRabbit (`.coderabbit.yaml`). Neither approves or merges.
+
 ### Fixed
 - `invoke()` crashed with a `TypeError` on current `anthropic` releases,
   which removed `temperature`. Dropped the parameter everywhere; calls now
