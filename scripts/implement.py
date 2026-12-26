@@ -611,7 +611,7 @@ def main():
     description = " ".join(args.description).strip()
 
     try:
-        plan = find_plan(args.plan) if args.plan else plan_for(description)
+        plan = find_plan(args.plan) if args.plan else None
     except PlanNotFound as e:
         print(f"[implement] {e}")
         sys.exit(1)
@@ -653,6 +653,8 @@ def main():
     print(f"  Cwd:   {cwd}")
     if plan:
         print(f"  Plan:  {plan}")
+    elif saved := plan_for(description):
+        print(f"  Plan:  not used. To follow the saved one, add --plan {saved.stem}")
     if args.auto:
         print(f"  Mode:  --auto (no confirm on writes)")
     if args.yes:

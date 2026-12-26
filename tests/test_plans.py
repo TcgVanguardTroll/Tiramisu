@@ -13,7 +13,7 @@ import pytest
 
 import plans
 import repo_context
-from fake_anthropic import Stopped, ToolUse
+from fake_anthropic import Fail, Stopped, ToolUse
 from plans import PlanNotFound, find_plan, plan_for, save_plan
 from repo_context import PRIVATE
 
@@ -107,6 +107,17 @@ def test_half_a_plan_is_not_saved(project, fake_api):
     assert not (project.root / "shared_workspace").exists()
 
 
+@pytest.mark.integration
+def test_it_still_plans_when_picking_files_fails(project, fake_api):
+    project.write("settings.py", "THEME = 'light'\n")
+    fake_api.reply(Fail(529), "Add a dark THEME.")
+    r = project.run("start_task", "add dark mode", stdin="y\nn\n")
+
+    assert r.returncode == 0, r.output
+    assert "Planning without reading your code" in r.stderr
+    assert (project.root / "shared_workspace" / "tasks" / "add_dark_mode.md").exists()
+
+
 # ----- t implement: which plan it follows -----
 
 @pytest.mark.integration
@@ -128,6 +139,18 @@ def test_a_missing_plan_stops_before_any_call(project, fake_api):
     assert r.returncode == 1
     assert "No saved plans" in r.output
     assert fake_api.requests == []
+
+
+@pytest.mark.integration
+def test_a_saved_plan_is_suggested_but_not_used_unasked(project, fake_api):
+    """You may have forgotten an old plan, and it can rule things out."""
+    fake_api.reply("OUT OF SCOPE: fonts.")
+    project.run("start_task", "add dark mode", stdin="y\nn\n")
+    fake_api.reply(DONE)
+    r = project.run("implement", "add dark mode")
+
+    assert "OUT OF SCOPE" not in prompt(fake_api.requests[-1])
+    assert "add --plan add_dark_mode" in r.stdout
 
 
 @pytest.mark.integration

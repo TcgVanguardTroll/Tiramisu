@@ -20,7 +20,7 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from llm import invoke_stream_markdown, DEFAULT_MODEL, run_cli
+from llm import invoke_stream_markdown, DEFAULT_MODEL, describe_failure, run_cli
 from steering import load_steering
 from personas import pair as persona_pair
 from plans import save_plan
@@ -50,6 +50,18 @@ New thing I'm considering: {question}
 
 Is this in scope? Answer with IN SCOPE, OUT OF SCOPE, or NEW TASK, then a one-sentence reason.
 """
+
+
+def read_code(task: str) -> dict[str, str]:
+    """The code this task touches. Planning still works without it."""
+    try:
+        return relevant_code(task)
+    except Exception as e:
+        reason = describe_failure(e)
+        if reason is None:
+            raise
+        print(f"[tiramisu] Planning without reading your code. {reason}", file=sys.stderr)
+        return {}
 
 
 def describe_code(code: dict[str, str]) -> str:
@@ -114,7 +126,7 @@ def main():
         print("No task provided. Exiting.")
         sys.exit(0)
 
-    code = relevant_code(task)
+    code = read_code(task)
     if code:
         print(f"Read {len(code)} file{'s' if len(code) != 1 else ''}: {', '.join(code)}")
 
