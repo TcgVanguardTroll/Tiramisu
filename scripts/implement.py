@@ -13,7 +13,8 @@ Usage:
 
 What you get:
     1. Steering composition (Eclair persona + engineering principles + code style + your preferences)
-    2. Tools: read_file, write_file, edit_file, list_files, glob, grep, run_shell, done
+    2. Tools: read_file, write_file, edit_file, list_files, glob, grep, run_shell, done,
+       and look_up_docs if CONTEXT7_API_KEY is set
     3. Confirmation prompts before any file write or shell command (unless --auto/--yes)
     4. A streaming view of Eclair's reasoning as she works
     5. After she finishes, run `git diff` to see what changed.
@@ -41,6 +42,7 @@ from llm import (
     require_complete, run_cli,
 )
 from steering import load_steering
+import docs_lookup
 import memory
 
 
@@ -164,6 +166,32 @@ TOOLS = [
         },
     },
 ]
+
+
+# Offered only when CONTEXT7_API_KEY is set.
+DOCS_TOOL = {
+    "name": "look_up_docs",
+    "description": (
+        "Look up a library's current documentation. Use it before you write code against a library "
+        "whose API may have changed, or that you don't know well. The text goes to an outside "
+        "service (Context7), so ask a short general question. Never include code, file contents, "
+        "secrets or names from this project. USER WILL CONFIRM unless --yes was passed."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "library": {"type": "string",
+                        "description": "Library name, or a Context7 id like /org/project."},
+            "question": {"type": "string",
+                         "description": "What you need to know, e.g. 'how to stream a response'."},
+        },
+        "required": ["library", "question"],
+    },
+}
+
+
+def available_tools() -> list[dict]:
+    return [*TOOLS, DOCS_TOOL] if docs_lookup.enabled() else TOOLS
 
 
 # ----- Tool execution -----
@@ -364,6 +392,9 @@ def execute_tool(name, tool_input, state: AgentState):
                 out = out[:MAX_SHELL_OUTPUT] + f"\n... [truncated -- {len(out)} chars total]"
             return f"Exit code: {result.returncode}\n{out}"
 
+        elif name == "look_up_docs":
+            return look_up_docs(tool_input["library"], tool_input["question"], state)
+
         elif name == "done":
             state.done_summary = tool_input.get("summary", "")
             return "Acknowledged. Implementation complete."
@@ -373,6 +404,20 @@ def execute_tool(name, tool_input, state: AgentState):
 
     except Exception as e:
         return f"Tool error: {type(e).__name__}: {e}"
+
+
+def look_up_docs(library: str, question: str, state: AgentState) -> str:
+    """Ask Context7. Shows exactly what leaves the machine before it does."""
+    if problem := docs_lookup.problem_with(library, question):
+        return f"Error: not sent: {problem}"
+    print(f"\n  [docs] ask Context7 about {library!r}: {question!r}")
+    if not state.auto_shell and not state.confirm("send?"):
+        return "User declined the lookup. Carry on without it."
+    try:
+        return docs_lookup.look_up(library, question)
+    except docs_lookup.LookupFailed as e:
+        print(f"  [docs] {e}")
+        return f"Error: {e} Carry on, and say in your summary that the docs weren't checked."
 
 
 # ----- Codebase overview -----
@@ -491,6 +536,7 @@ def run_agent(initial_messages, system, state: AgentState, max_iterations=50,
               budget_usd: float = DEFAULT_BUDGET_USD):
     client = _client()
     messages = list(initial_messages)
+    tools = available_tools()
     spent_usd = 0.0
 
     # Cache the composed system prompt (same pattern as llm.py). Every
@@ -511,7 +557,7 @@ def run_agent(initial_messages, system, state: AgentState, max_iterations=50,
             max_tokens=8192,
             thinking={"type": "adaptive"},
             system=system_blocks,
-            tools=TOOLS,
+            tools=tools,
             messages=messages,
         ) as stream:
             for text in stream.text_stream:
