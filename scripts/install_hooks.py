@@ -31,6 +31,12 @@ HOOKS = {
 #!/bin/sh
 # Tiramisu -- Cookie pre-commit review
 # Installed by: {installer}
+# Git gives hooks no input, so Cookie's "commit anyway?" would always read as
+# no. Use the terminal if there is one. GIT_TERMINAL_PROMPT=0 is git's own
+# switch for "never ask".
+if [ "$GIT_TERMINAL_PROMPT" != 0 ] && (: < /dev/tty) 2>/dev/null; then
+    exec < /dev/tty
+fi
 exec "{python}" "{hook_script}"
 """,
         "description": "Cookie pre-commit reviewer",

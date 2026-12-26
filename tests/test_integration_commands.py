@@ -55,24 +55,17 @@ def test_every_call_is_logged_for_cost_tracking(project, fake_api):
         ("scan", 10, 5)]
 
 
-def test_task_saves_the_plan(fake_api, monkeypatch, tmp_path, tmp_tiramisu_home):
-    """In-process, so the plan lands in tmp_path and not in this checkout."""
-    import start_task
-    monkeypatch.setattr(start_task, "WORKSPACE", tmp_path / "tasks")
-    monkeypatch.setattr(sys, "argv", ["start_task.py", "add", "dark", "mode"])
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", fake_api.url)
-    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    answers = iter(["y", "n"])      # save the plan; no scope check
-    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+def test_task_saves_the_plan_in_your_repo(project, fake_api):
+    """At the repo root even from a subfolder, and never in Tiramisu's own folder."""
+    (project.root / "src").mkdir()
     fake_api.reply("IN SCOPE: a toggle in settings.")
 
-    start_task.main()
+    r = project.run("start_task", "add", "dark", "mode", stdin="y\nn\n", cwd="src")
 
+    assert r.returncode == 0, r.output
     assert "add dark mode" in _prompt(fake_api.requests[0])
-    saved = list((tmp_path / "tasks").glob("*.md"))
-    assert len(saved) == 1
-    assert "a toggle in settings" in saved[0].read_text(encoding="utf-8")
+    plan = project.root / "shared_workspace" / "tasks" / "add_dark_mode.md"
+    assert "a toggle in settings" in plan.read_text(encoding="utf-8")
 
 
 def test_implement_runs_tools_and_writes_the_file(project, fake_api):

@@ -5,6 +5,8 @@ commits, and check what git ends up with.
 One commit makes two API calls, in git's hook order: Cookie's review
 (pre-commit), then Eclair's message (prepare-commit-msg).
 """
+import sys
+
 import pytest
 
 pytestmark = pytest.mark.integration
@@ -48,6 +50,21 @@ def test_blocker_stops_the_commit(hooked, fake_api):
     assert r.returncode != 0
     assert hooked.commit_count() == 0
     assert hooked.rows("SELECT outcome FROM reviews") == [("blocked_aborted",)]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX pseudo-terminal")
+@pytest.mark.parametrize("answer, commits, outcome", [
+    ("y", 1, "blocked_overridden"),
+    ("n", 0, "blocked_aborted"),
+])
+def test_blocker_can_be_overridden_at_a_terminal(hooked, fake_api, answer, commits, outcome):
+    fake_api.reply("[BLOCKER] name can be None.", "feat: add greet")
+
+    r = hooked.commit_at_a_terminal(answer)
+
+    assert "Commit anyway?" in r.output
+    assert hooked.commit_count() == commits, r.output
+    assert hooked.rows("SELECT outcome FROM reviews") == [(outcome,)]
 
 
 def test_your_own_message_is_kept(hooked, fake_api):

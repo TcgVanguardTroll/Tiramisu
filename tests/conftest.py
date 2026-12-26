@@ -185,6 +185,7 @@ def cli_env(tmp_path, fake_api):
         GIT_CONFIG_GLOBAL=str(empty_git_config),
         GIT_CONFIG_NOSYSTEM="1",
         GIT_EDITOR="true",      # accept the drafted commit message as-is
+        GIT_TERMINAL_PROMPT="0",    # never wait for an answer on your terminal
         GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.com",
         GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.com",
     )
@@ -205,21 +206,28 @@ class Project:
     def __init__(self, root, env):
         self.root, self.env = root, env
 
-    def _run(self, cmd, stdin):
-        r = subprocess.run([str(c) for c in cmd], cwd=self.root, env=self.env, input=stdin,
+    def _run(self, cmd, stdin, cwd="."):
+        r = subprocess.run([str(c) for c in cmd], cwd=self.root / cwd, env=self.env, input=stdin,
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=60)
         r.output = r.stdout + r.stderr
         return r
 
-    def run(self, script, *args, stdin=""):
+    def run(self, script, *args, stdin="", cwd="."):
         """Run scripts/<script>.py the way the `t` dispatcher does."""
-        return self._run([sys.executable, ROOT / "scripts" / f"{script}.py", *args], stdin)
+        return self._run([sys.executable, ROOT / "scripts" / f"{script}.py", *args], stdin, cwd)
 
     def git(self, *args, check=True):
         r = self._run(["git", *args], "")
         assert not check or r.returncode == 0, r.output
         return r
+
+    def commit_at_a_terminal(self, answer):
+        """Run `git commit` with a real (pseudo) terminal and type `answer`."""
+        self.env.pop("GIT_TERMINAL_PROMPT")
+        in_a_terminal = ("import os, pty, sys; "
+                         "sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))")
+        return self._run([sys.executable, "-c", in_a_terminal, "git", "commit"], f"{answer}\n")
 
     def write(self, name, text):
         (self.root / name).write_text(text, encoding="utf-8")
