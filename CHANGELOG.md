@@ -7,7 +7,7 @@ All notable changes to Tiramisu. Format loosely follows
 ## [Unreleased]
 
 ### Added
-- AI review on every ready PR: Claude (`.github/workflows/ai-review.yml`)
+- AI review when a PR leaves draft: Claude (`.github/workflows/ai-review.yml`)
   and CodeRabbit (`.coderabbit.yaml`). Neither approves or merges.
 
 ### Fixed
