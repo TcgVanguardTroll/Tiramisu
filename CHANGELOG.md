@@ -6,6 +6,10 @@ All notable changes to Tiramisu. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+- AI review on every ready PR: Claude (`.github/workflows/ai-review.yml`)
+  and CodeRabbit (`.coderabbit.yaml`). Neither approves or merges.
+
 ### Fixed
 - Synced stale test-suite counts across all docs — README, DEVELOPING,
   CLAUDE.md, INVARIANTS.md, and CI workflow now cite **254 tests across

@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit is the second reviewer: a separate product from the Claude review
+# in .github/workflows/ai-review.yml, so the two can disagree. It reads
+# CLAUDE.md as a guideline on its own.
+#
+# Setup: install the app from https://github.com/marketplace/coderabbitai and
+# give it access to this repository only. On repos with fewer than 10 stars a
+# review may need a manual start: comment `@coderabbitai review` on the PR.
+reviews:
+  profile: "chill"
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "scripts/**/*.py"
+      instructions: |
+        Check changes against docs/INVARIANTS.md. Every Anthropic call must log
+        token usage. Flag new file-write, shell or network access that has no
+        safety test.
+    - path: "tests/**/*.py"
+      instructions: |
+        Flag tests that would still pass if the code under test were wrong,
+        especially where a fake Anthropic client accepts arguments that the
+        real SDK rejects.
