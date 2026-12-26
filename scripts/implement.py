@@ -36,7 +36,10 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from llm import _client, DEFAULT_MODEL, _log_api_usage, cost_of
+from llm import (
+    _client, DEFAULT_MODEL, _log_api_usage, cost_of, describe_failure,
+    require_complete, run_cli,
+)
 from steering import load_steering
 import memory
 
@@ -517,6 +520,7 @@ def run_agent(initial_messages, system, state: AgentState, max_iterations=50,
             final = stream.get_final_message()
         _log_api_usage(final.usage, DEFAULT_MODEL)
         spent_usd += cost_of(final.usage, DEFAULT_MODEL)
+        require_complete(final)
 
         # Collect tool calls
         tool_uses = [b for b in final.content if b.type == "tool_use"]
@@ -627,17 +631,24 @@ def main():
         auto_shell=args.yes,
     )
 
-    summary = run_agent(
-        initial_messages=[{"role": "user", "content": initial_prompt}],
-        system=system,
-        state=state,
-        max_iterations=args.max,
-        budget_usd=args.budget,
-    )
+    summary = failure = None
+    try:
+        summary = run_agent(
+            initial_messages=[{"role": "user", "content": initial_prompt}],
+            system=system,
+            state=state,
+            max_iterations=args.max,
+            budget_usd=args.budget,
+        )
+    except Exception as e:
+        # Files may already be edited, so still print the report below.
+        failure = describe_failure(e)
+        if failure is None:
+            raise
 
     # Final report
     print(f"\n{'=' * 60}")
-    print(f"  Eclair finished")
+    print("  Eclair stopped early" if failure else "  Eclair finished")
     print('=' * 60)
     if summary:
         print(f"\n{summary}\n")
@@ -651,6 +662,10 @@ def main():
         print("No files were changed.")
     print()
 
+    if failure:
+        print(f"[tiramisu] {failure}", file=sys.stderr)
+        sys.exit(1)
+
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

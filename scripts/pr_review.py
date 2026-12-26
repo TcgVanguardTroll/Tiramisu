@@ -24,10 +24,10 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from llm import invoke_stream_markdown, DEFAULT_MODEL
+from llm import invoke_stream_markdown, DEFAULT_MODEL, run_cli
 from steering import load_steering, detect_languages
 from personas import pair as persona_pair
-from gitutil import git_exe, run_git
+from gitutil import run_git
 
 MAX_DIFF_CHARS     = 12000
 MAX_PER_FILE_CHARS = 4000
@@ -52,20 +52,13 @@ def find_base_branch(specified):
     return "main"
 
 
-def run(cmd):
-    # cmd is a list that starts with a literal "git" -- swap for the real exe
-    if cmd and cmd[0] == "git":
-        cmd = [git_exe(), *cmd[1:]]
-    return subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
-
-
 def get_branch_diff(base):
-    diff    = run(["git", "diff", f"{base}...HEAD"])
-    log     = run(["git", "log", f"{base}...HEAD", "--oneline"])
-    stat    = run(["git", "diff", f"{base}...HEAD", "--stat"])
+    diff    = run_git("diff", f"{base}...HEAD").stdout.strip()
+    log     = run_git("log", f"{base}...HEAD", "--oneline").stdout.strip()
+    stat    = run_git("diff", f"{base}...HEAD", "--stat").stdout.strip()
     files   = [
         f.strip()
-        for f in run(["git", "diff", f"{base}...HEAD", "--name-only"]).splitlines()
+        for f in run_git("diff", f"{base}...HEAD", "--name-only").stdout.splitlines()
         if f.strip()
     ]
     return diff, log, files, stat
@@ -382,4 +375,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

@@ -30,11 +30,14 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from llm import _client, DEFAULT_MODEL, _log_api_usage
+from llm import (
+    _client, DEFAULT_MODEL, _log_api_usage, describe_failure, require_complete, run_cli,
+)
 from steering import load_steering
 from personas import pair as persona_pair, pet as persona_pet
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import FileHistory
@@ -429,8 +432,16 @@ def chat_turn(messages, system, client):
                     console.print()  # newline after streamed text
                 final = stream.get_final_message()
             _log_api_usage(final.usage, DEFAULT_MODEL)
+            require_complete(final)
         except KeyboardInterrupt:
             console.print("\n[yellow][interrupted][/yellow]")
+            return
+        except Exception as e:
+            # An API hiccup should cost one turn, not the whole conversation.
+            reason = describe_failure(e)
+            if reason is None:
+                raise
+            console.print(f"\n[yellow]{escape(reason)}[/yellow]")
             return
 
         # Append assistant's full content (text + any tool_use blocks)
@@ -540,4 +551,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)
